@@ -1,0 +1,107 @@
+services:
+  zookeeper:
+    image: zookeeper:3.9
+    ports:
+      - "2181:2181"
+    restart: unless-stopped
+
+  kafka:
+    image: confluentinc/cp-kafka:7.5.4
+    environment:
+      - KAFKA_BROKER_ID=1
+      - KAFKA_ZOOKEEPER_CONNECT=zookeeper:2181
+      - KAFKA_LISTENERS=PLAINTEXT://0.0.0.0:9092
+      - KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://kafka:9092
+      - KAFKA_LISTENER_SECURITY_PROTOCOL_MAP=PLAINTEXT:PLAINTEXT
+      - KAFKA_INTER_BROKER_LISTENER_NAME=PLAINTEXT
+      - KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=1
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    restart: unless-stopped
+
+  chat_api:
+    build: ./services/chat_api
+    environment:
+      - RABBITMQ_URL=amqp://rabbitmq:5672
+      - PORT=3001
+    ports:
+      - "3001:3001"
+    depends_on:
+      - rabbitmq
+    restart: unless-stopped
+
+  typing_api:
+    build: ./services/typing_api
+    environment:
+      - KAFKA_BROKER=kafka:9092
+      - PORT=3002
+    ports:
+      - "3002:3002"
+    depends_on:
+      - kafka
+    restart: unless-stopped
+
+  chat_backend:
+    build: ./services/chat_backend
+    environment:
+      - RABBITMQ_URL=amqp://rabbitmq:5672
+      - WS_PORT=8081
+    ports:
+      - "8081:8081"
+    depends_on:
+      - rabbitmq
+    restart: unless-stopped
+
+  typing_processor:
+    build: ./services/typing_processor
+    environment:
+      - KAFKA_BROKER=kafka:9092
+      - RABBITMQ_URL=amqp://rabbitmq:5672
+    depends_on:
+      - kafka
+      - rabbitmq
+    restart: unless-stopped
+
+  status_backend:
+    build: ./services/status_backend
+    environment:
+      - RABBITMQ_URL=amqp://rabbitmq:5672
+      - WS_PORT=8082
+    ports:
+      - "8082:8082"
+    depends_on:
+      - rabbitmq
+    restart: unless-stopped
+
+  audit_bridge:
+    build: ./services/audit_bridge
+    environment:
+      - RABBITMQ_URL=amqp://rabbitmq:5672
+      - KAFKA_BROKER=kafka:9092
+    depends_on:
+      - rabbitmq
+      - kafka
+    restart: unless-stopped
+
+  analytics_service:
+    build: ./services/analytics_service
+    environment:
+      - KAFKA_BROKER=kafka:9092
+    depends_on:
+      - kafka
+    restart: unless-stopped
+
+  client:
+    build: ./client
+    ports:
+      - "8090:8090"
+    restart: unless-stopped
